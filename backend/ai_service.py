@@ -16,7 +16,7 @@ def generate_character_reply_openrouter(
     Generates an in-character AI response using OpenRouter LLM.
     """
     if not settings.OPENROUTER_API_KEY:
-        raise ValueError("OpenRouter API key not configured")
+        return fallback_persona_reply(scenario, difficulty, user_message, history)
 
     char_name = scenario.get("character_name", "AI Character")
     char_role = scenario.get("character_role", "Participant")

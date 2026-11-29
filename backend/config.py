@@ -9,7 +9,7 @@ if env_path.exists():
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 key, val = line.split("=", 1)
-                os.environ.setdefault(key.strip(), val.strip())
+                os.environ.setdefault(key.strip(), val.strip().strip("'\""))
 
 class Settings:
     PROJECT_NAME: str = "SocialSim API"
@@ -29,11 +29,16 @@ class Settings:
     ELEVENLABS_MODEL: str = os.getenv("ELEVENLABS_MODEL", "eleven_turbo_v2_5")
     
     # CORS Settings
-    CORS_ORIGINS: list = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "*"
-    ]
+    cors_env = os.getenv("CORS_ORIGINS")
+    CORS_ORIGINS: list = (
+        [origin.strip() for origin in cors_env.split(",") if origin.strip()]
+        if cors_env
+        else [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:3000",
+            "*"
+        ]
+    )
 
 settings = Settings()

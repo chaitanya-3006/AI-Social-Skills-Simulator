@@ -521,6 +521,13 @@ export const api = {
         title: s.scenarioTitle,
         score: s.score,
         date: s.date
+      })),
+      scoreHistory: recentSessions.slice().reverse().map(s => ({
+        sessionId: s.id,
+        title: s.scenarioTitle,
+        score: s.score,
+        date: s.date,
+        skillId: s.skillId
       }))
     };
   }
