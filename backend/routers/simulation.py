@@ -141,7 +141,7 @@ def send_chat_message(req: ChatMessageRequest):
     
     # Check session
     cursor.execute("""
-        SELECT s.*, sc.title, sc.description as scenario_description, sc.character_name, sc.character_role, sc.character_tags, sc.id as scenario_slug
+        SELECT s.*, sc.title, sc.description as scenario_description, sc.character_name, sc.character_role, sc.character_tags, sc.skill_id, sc.id as scenario_slug
         FROM sessions s
         JOIN scenarios sc ON s.scenario_id = sc.id
         WHERE s.id = ?
@@ -165,6 +165,7 @@ def send_chat_message(req: ChatMessageRequest):
     # Generate AI response via OpenRouter LLM
     scenario_dict = {
         "id": session["scenario_slug"],
+        "skill_id": session["skill_id"],
         "title": session["title"],
         "description": session["scenario_description"],
         "character_name": session["character_name"],

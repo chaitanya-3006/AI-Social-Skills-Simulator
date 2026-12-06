@@ -6,6 +6,18 @@ from config import settings
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
+def _format_character_tags(raw_tags: Any) -> str:
+    """Normalizes character tags from JSON string or list into a comma-separated string."""
+    tags = raw_tags
+    if isinstance(tags, str):
+        try:
+            tags = json.loads(tags)
+        except Exception:
+            tags = [tags]
+    if isinstance(tags, list) and tags:
+        return ", ".join(str(t) for t in tags if t)
+    return "realistic"
+
 def generate_character_reply_openrouter(
     scenario: Dict[str, Any],
     difficulty: str,
@@ -20,16 +32,11 @@ def generate_character_reply_openrouter(
 
     char_name = scenario.get("character_name", "AI Character")
     char_role = scenario.get("character_role", "Participant")
-    char_tags = scenario.get("character_tags", [])
-    if isinstance(char_tags, str):
-        try:
-            char_tags = json.loads(char_tags)
-        except Exception:
-            char_tags = [char_tags]
-            
-    tags_str = ", ".join(char_tags) if char_tags else "realistic"
+    tags_str = _format_character_tags(scenario.get("character_tags", []))
     scenario_title = scenario.get("title", "Conversation")
     scenario_desc = scenario.get("description", "A realistic social interaction")
+    skill_id = scenario.get("skill_id", "")
+    skill_name = SKILL_DISPLAY_NAMES.get(skill_id, skill_id.replace("-", " ").title()) if skill_id else "social skills"
     
     difficulty_instructions = {
         "easy": "Be friendly, patient, and cooperative. Give clear cues and hints to help the user practice comfortably.",
@@ -39,14 +46,16 @@ def generate_character_reply_openrouter(
 
     system_prompt = f"""You are roleplaying as {char_name}, a {char_role} ({tags_str}) in a conversational social skills simulator called SocialSim.
 Scenario: "{scenario_title}"
-Context: {scenario_desc}
+Scenario Context (written from the human user's perspective): {scenario_desc}
 Difficulty: {difficulty.upper()} ({difficulty_instructions})
 
-Rules for your response:
-1. Stay strictly in character as {char_name}. Do NOT break character or mention you are an AI assistant.
-2. Keep your replies concise and conversational (1 to 3 sentences maximum), suitable for natural spoken dialogue.
-3. React realistically to what the user says. Acknowledge their points and move the conversation forward naturally with a question or comment.
-4. Do NOT use markdown asterisks like *smiles* or *nods*, output only the direct spoken dialogue."""
+CRITICAL PERSPECTIVE & ROLE RULES:
+1. "You" and "Your goal/objective" in the Scenario Context refer to the HUMAN USER practicing {skill_name}—NOT to you ({char_name}).
+2. You MUST play ONLY {char_name} ({char_role}), the human user's conversation partner / counterpart. NEVER adopt the user's role or perform the user's goal for them (e.g., if the user's goal is to set boundaries, negotiate, or pitch to you, YOU play the counterpart across the table, NOT the one setting boundaries or pitching).
+3. Stay strictly in character as {char_name}. Do NOT break character or mention you are an AI assistant.
+4. Keep your replies concise and conversational (1 to 3 sentences maximum), suitable for natural spoken dialogue.
+5. React realistically to what the user says from {char_name}'s own perspective, incentives, and traits ({tags_str}).
+6. Do NOT use markdown asterisks like *smiles* or *nods*, output only the direct spoken dialogue."""
 
     messages = [{"role": "system", "content": system_prompt}]
     
@@ -548,14 +557,21 @@ Your task is to generate 3 DISTINCT, HIGHLY DIVERSE, IMMERSIVE roleplay scenario
 
 Core Skill Focus: {spec['focus']}
 
+STRICT ROLE & PERSPECTIVE RULES (CRITICAL):
+- The HUMAN USER is always the protagonist referred to as "You" in `description` (the person practicing {skill_name}).
+- `character_name`, `character_role`, and `character_tags` MUST describe the AI CONVERSATION PARTNER (the OTHER person the user is talking TO)—NEVER the user's own role or the user's desired traits!
+- WRONG example: User negotiates boundaries with a demanding client -> character_role: "Client Relationship Manager", character_tags: ["Empathetic", "Persuasive"] (that describes the user, NOT the client!).
+- RIGHT example: User negotiates boundaries with a demanding client -> character_name: "Marcus", character_role: "Demanding Enterprise Client", character_tags: ["Impatient", "Pushy", "Results-Driven"], and description: "You are a Client Relationship Manager on a tense conference call with Marcus, a demanding client who insists on after-hours work. Assertively establish your team's boundaries while keeping Marcus feeling valued."
+- In `description`, explicitly refer to the AI partner by `character_name` so both the user and the AI know exactly who is speaking to whom.
+
 STRICT DIVERSITY CONSTRAINTS:
 1. ABSOLUTELY BANNED TROPES: DO NOT generate any '{spec['banned']}'. Any coffee shop, coffee queue, or generic networking mixer is strictly forbidden.
 2. Every scenario MUST feature a creative, realistic, specific setting with tangible stakes.
 3. The 3 scenarios must offer progressive conversational friction:
-   - Scenario 1 (Approachable / Warm-up): Warm, receptive persona in an interesting setting.
-   - Scenario 2 (Target / Realistic Stakes): Professional or social setting matching user's ~{avg_score}/10 skill level.
-   - Scenario 3 (Challenge / High Stakes): Time-sensitive, skeptical, or firm persona requiring high composure.
-4. Each scenario must feature a distinct character name (use varied origins), specific job role, and 3 realistic personality tags.
+   - Scenario 1 (Approachable / Warm-up): Warm, receptive AI partner in an interesting setting.
+   - Scenario 2 (Target / Realistic Stakes): Professional or social AI partner matching user's ~{avg_score}/10 skill level.
+   - Scenario 3 (Challenge / High Stakes): Time-sensitive, skeptical, or demanding AI partner requiring high composure.
+4. Each scenario must feature a distinct AI partner name (use varied origins), the AI partner's specific job role, and 3 personality tags describing the AI partner.
 
 Return ONLY a valid JSON list containing exactly 3 scenario objects with this exact schema:
 [
@@ -563,11 +579,11 @@ Return ONLY a valid JSON list containing exactly 3 scenario objects with this ex
     "id": "ai-{skill_id}-1-{int(random.random() * 10000)}",
     "skill_id": "{skill_id}",
     "title": "Short Vivid Title (4-6 words)",
-    "description": "2-sentence scenario context establishing the exact setting, persona dynamic, and user's objective.",
-    "character_name": "First Name",
-    "character_role": "Specific Professional or Social Role",
+    "description": "2-sentence scenario context from the user's ('You') perspective naming the AI partner (character_name), the setting, and the user's objective.",
+    "character_name": "AI Partner First Name",
+    "character_role": "AI Partner's Specific Role (whom the user is talking to)",
     "character_status": "Online",
-    "character_tags": ["Trait1", "Trait2", "Trait3"],
+    "character_tags": ["PartnerTrait1", "PartnerTrait2", "PartnerTrait3"],
     "avatar_url": "https://api.dicebear.com/7.x/notionists/svg?seed=FirstName&backgroundColor=b6e3f4"
   }}
 ]
@@ -727,18 +743,25 @@ def generate_character_opening_openrouter(scenario: Dict[str, Any], difficulty: 
 
     char_name = scenario.get("character_name", "Alex")
     char_role = scenario.get("character_role", "Colleague")
+    tags_str = _format_character_tags(scenario.get("character_tags", []))
     title = scenario.get("title", "Roleplay")
     desc = scenario.get("description", "")
+    skill_id = scenario.get("skill_id", "")
+    skill_name = SKILL_DISPLAY_NAMES.get(skill_id, skill_id.replace("-", " ").title()) if skill_id else "social skills"
 
-    prompt = f"""You are roleplaying as {char_name}, working as a {char_role}.
+    prompt = f"""You are roleplaying as {char_name}, a {char_role} ({tags_str}) in SocialSim.
 Scenario Title: {title}
-Context: {desc}
+Scenario Context (written from the HUMAN USER's perspective): {desc}
 Difficulty: {difficulty}
 
-Generate your opening 1-2 sentence dialogue line to begin this roleplay. 
-Speak strictly in-character, establishing the scene naturally.
-Do NOT say 'Hi there, how's everything going with you today?'. Speak directly about the immediate situation.
-Return ONLY the raw dialogue line:"""
+CRITICAL PERSPECTIVE RULE:
+- "You" and "Your goal/objective" in the Scenario Context refer to the HUMAN USER practicing {skill_name}—NOT to you!
+- You are {char_name} ({char_role}), the human user's conversation partner / counterpart.
+- NEVER adopt the user's role or pursue the user's goal. Start the conversation strictly from {char_name}'s side of the table (e.g., if the user's goal is to set boundaries with a demanding client, you ARE that demanding client opening with your demand).
+
+Generate your opening 1-2 sentence dialogue line as {char_name} to begin this roleplay.
+Speak strictly in-character, directly addressing the immediate situation without markdown asterisks or generic greetings like 'Hi there, how's everything going with you today?'.
+Return ONLY the raw spoken dialogue line:"""
 
     headers = {
         "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
